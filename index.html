@@ -36,13 +36,12 @@ button{display:block;width:100%;font:inherit;font-size:18px;padding:14px;border:
 <body>
 <main>
   <h1>Ficha de datos del cliente</h1>
-  <p class="nota">Llene los datos de cada persona. Los campos con * son obligatorios. Al terminar, toque <b>Copiar para enviar al ejecutivo</b> y pegue el texto en el chat de WhatsApp del ejecutivo.</p>
-  <p class="nota">Esta página no guarda nada en línea. Si la cierra antes de copiar, tendrá que escribir los datos otra vez.</p>
-  <div class="card"><label class="chk"><input type="checkbox" id="hayCod" checked> Hay codeudor</label></div>
+  <p class="nota">Llene <b>sus propios datos</b>. Los campos con * son obligatorios. Al terminar, toque <b>Compartir al ejecutivo</b> y envíe la información por WhatsApp.</p>
+  <p class="nota">Esta página no guarda nada en línea. Si la cierra antes de compartir, tendrá que escribir los datos otra vez.</p>
   <div id="app"></div>
   <div id="errores" class="errores" hidden><ul id="listaErr"></ul></div>
   <div class="card">
-    <button type="button" id="btnCopiar">Copiar para enviar al ejecutivo</button>
+    <button type="button" id="btnCopiar">Compartir al ejecutivo</button>
     <p id="msg" class="nota" aria-live="polite"></p>
     <textarea id="salida" readonly hidden></textarea>
   </div>
@@ -50,6 +49,9 @@ button{display:block;width:100%;font:inherit;font-size:18px;padding:14px;border:
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
+const URLP = new URLSearchParams(location.search);
+const ROL = URLP.get("rol") === "codeudor" ? "codeudor" : "titular";
+const ESTUDIO = (URLP.get("e") || "").replace(/\D/g, "");
 const F = (k, l, t = "t", o = {}) => ({ k, l, t, ...o });
 
 const SEXO = [["M", "M"], ["F", "F"]];
@@ -235,9 +237,8 @@ function leer(p) {
 }
 
 function actualizar() {
-  $("bloque-codeudor").hidden = !$("hayCod").checked;
-  const V = { titular: leer("titular"), codeudor: leer("codeudor") };
-  for (const p of ["titular", "codeudor"]) {
+  const V = { [ROL]: leer(ROL) };
+  for (const p of [ROL]) {
     for (const sec of SECC[p]) {
       sec.node.hidden = !!sec.si && !sec.si(V[p]);
       sec.body.hidden = !!sec.opcional && !V[p]["chk_" + sec.id];
@@ -248,7 +249,7 @@ function actualizar() {
 
 function validar() {
   const errs = [];
-  const personas = $("hayCod").checked ? ["titular", "codeudor"] : ["titular"];
+  const personas = [ROL];
   for (const p of personas) {
     const nom = p === "titular" ? "Titular" : "Codeudor";
     const v = leer(p);
@@ -296,19 +297,14 @@ function paquete(p) {
 }
 
 function generar() {
-  const ficha = {
-    formato: "ficha-cliente-1",
-    fecha: new Date().toISOString().slice(0, 10),
-    titular: paquete("titular"),
-    codeudor: $("hayCod").checked ? paquete("codeudor") : null
-  };
+  const ficha = { formato: "ficha-cliente-1", fecha: new Date().toISOString().slice(0, 10), rol: ROL, estudio: ESTUDIO, [ROL]: paquete(ROL) };
   return "FICHA-CLIENTE-1\n" + JSON.stringify(ficha);
 }
 
-$("app").append(construir("titular"), construir("codeudor"));
+$("app").append(construir(ROL));
+document.querySelector("h1").textContent = "Ficha del " + ROL;
 $("app").addEventListener("input", actualizar);
 $("app").addEventListener("change", actualizar);
-$("hayCod").addEventListener("change", actualizar);
 actualizar();
 
 $("btnCopiar").addEventListener("click", async () => {
@@ -317,7 +313,7 @@ $("btnCopiar").addEventListener("click", async () => {
   $("listaErr").replaceChildren(...errs.map(e => el("li", {}, e)));
   caja.hidden = errs.length === 0;
   if (errs.length) {
-    msg.textContent = "Revise los campos señalados antes de copiar.";
+    msg.textContent = "Revise los campos señalados antes de compartir.";
     salida.hidden = true;
     caja.scrollIntoView({ block: "center" });
     return;
@@ -325,13 +321,13 @@ $("btnCopiar").addEventListener("click", async () => {
   const txt = generar();
   salida.value = txt;
   salida.hidden = false;
-  try {
-    await navigator.clipboard.writeText(txt);
-    msg.textContent = "Copiado. Péguelo en el chat de WhatsApp del ejecutivo.";
-  } catch (e) {
-    msg.textContent = "No se pudo copiar desde aquí. Seleccione el texto de abajo, cópielo y péguelo en WhatsApp.";
-    salida.select();
+  msg.textContent = "";
+  if (navigator.share) {
+    try { await navigator.share({ text: txt }); msg.textContent = "Listo. Verifique que el mensaje haya llegado al ejecutivo."; salida.hidden = true; return; }
+    catch (e) { if (e.name === "AbortError") { salida.hidden = true; return; } }
   }
+  salida.hidden = true;
+  window.location.href = "https://wa.me/?text=" + encodeURIComponent(txt);
 });
 </script>
 </body>
